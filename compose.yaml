@@ -1,0 +1,50 @@
+services:
+  changedetection:
+    container_name: changedetection
+    image: ghcr.io/dgtlmoon/changedetection.io
+    restart: unless-stopped
+
+    environment:
+      - TZ=Europe/Moscow
+
+    volumes:
+      - changedetection:/datastore
+
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=shared-net"
+
+      # HTTP -> HTTPS redirect
+      - "traefik.http.routers.changedetection-http.rule=Host(`${CHANGE_DOMAIN:-disabled.invalid}`)"
+      - "traefik.http.routers.changedetection-http.entrypoints=web"
+      - "traefik.http.routers.changedetection-http.middlewares=redirect-https@docker"
+
+      # HTTPS
+      - "traefik.http.routers.changedetection.rule=Host(`${CHANGE_DOMAIN:-disabled.invalid}`)"
+      - "traefik.http.routers.changedetection.entrypoints=websecure"
+      - "traefik.http.routers.changedetection.tls=true"
+      - "traefik.http.routers.changedetection.tls.certresolver=letsencrypt"
+
+      # Service
+      - "traefik.http.services.changedetection.loadbalancer.server.port=5000"
+
+networks:
+  default:
+    external: true
+    name: shared-net
+
+volumes:
+  changedetection:
+    name: changedetection
